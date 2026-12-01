@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banco de provas</title>
+<style>
+:root{--bg:#f2f5f6;--ink:#14232b;--muted:#5b6b73;--line:#cfd9dd;--ok:#0f6b6f;--bad:#b4401a;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#101a1f;--ink:#e6eef1;--muted:#9fb0b8;--line:#2a3a42;--ok:#4fc3c8;--bad:#f08a5d;--card:#17252c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 4rem}
+h1{font-size:1.6rem;margin:0 0 .25rem}
+.sub{color:var(--muted);margin:0 0 1.5rem}
+select,button{font:inherit;padding:.6rem .9rem;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--ok);color:var(--bg);border-color:var(--ok);cursor:pointer;margin-top:1rem}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+fieldset{border:0;border-left:3px solid var(--line);margin:1.5rem 0;padding:0 0 0 1rem}
+legend{font-weight:600;padding:0;margin-bottom:.5rem}
+label{display:block;padding:.3rem 0}
+.q.right{border-color:var(--ok)}.q.wrong{border-color:var(--bad)}
+.bar{height:.7rem;background:var(--line);border-radius:4px;overflow:hidden}
+.bar span{display:block;height:100%;background:var(--ok)}
+.bar.low span{background:var(--bad)}
+.row{margin:.8rem 0}.row b{display:flex;justify-content:space-between;font-weight:500}
+h2{font-size:1.15rem;margin-top:2rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>Banco de provas</h1>
+  <p class="sub">Resolva a prova e veja em quais tópicos você precisa estudar mais.</p>
+  <label for="exam">Prova</label>
+  <select id="exam"></select>
+  <form id="quiz"></form>
+  <section id="result" aria-live="polite"></section>
+</main>
+<script src="data/exams.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const KEY = "banco-de-provas:stats";
+const examSel = $("#exam"), quiz = $("#quiz"), result = $("#result");
+
+function loadStats(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
+function saveStats(s){ try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){} }
+
+EXAMS.forEach((e,i)=>examSel.add(new Option(e.titulo,i)));
+examSel.onchange = render;
+
+function render(){
+  const exam = EXAMS[examSel.value];
+  result.innerHTML = "";
+  quiz.innerHTML = exam.questoes.map((q,i)=>`
+    <fieldset class="q" id="q${i}">
+      <legend>${i+1}. ${q.enunciado}</legend>
+      ${q.alternativas.map((a,j)=>`<label><input type="radio" name="q${i}" value="${j}"> ${a}</label>`).join("")}
+    </fieldset>`).join("") + `<button type="submit">Corrigir prova</button>`;
+}
+
+quiz.onsubmit = ev => {
+  ev.preventDefault();
+  const exam = EXAMS[examSel.value], now = {};
+  exam.questoes.forEach((q,i)=>{
+    const picked = quiz.querySelector(`input[name=q${i}]:checked`);
+    const hit = picked && +picked.value === q.correta;
+    const t = now[q.topico] ||= {ok:0,total:0};
+    t.total++; if (hit) t.ok++;
+    $("#q"+i).className = "q " + (hit ? "right" : "wrong");
+  });
+  const all = loadStats();
+  for (const [t,v] of Object.entries(now)) {
+    const a = all[t] ||= {ok:0,total:0};
+    a.ok += v.ok; a.total += v.total;
+  }
+  saveStats(all);
+  result.innerHTML = "<h2>Esta tentativa</h2>" + bars(now) + "<h2>Acumulado neste aparelho</h2>" + bars(all);
+  result.scrollIntoView({behavior:"smooth"});
+};
+
+function bars(stats){
+  return Object.entries(stats)
+    .map(([t,v])=>[t,v,v.ok/v.total])
+    .sort((a,b)=>a[2]-b[2])
+    .map(([t,v,p])=>`<div class="row"><b><span>${t}</span><span>${v.ok}/${v.total} (${Math.round(p*100)}%)</span></b>
+      <div class="bar ${p<0.6?"low":""}"><span style="width:${p*100}%"></span></div></div>`).join("");
+}
+render();
+</script>
+</body>
+</html>
